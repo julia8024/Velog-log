@@ -201,7 +201,7 @@ struct MainView: View {
             }
         }
         
-        fetchPosts(cursor: "") { fetchedPosts in
+        fetchPosts(cursor: nil) { fetchedPosts in
             if let fetchedPosts = fetchedPosts {
                 posts = fetchedPosts
             }
@@ -237,11 +237,11 @@ struct MainView: View {
     }
     
     private func fetchUser(completion: @escaping (User?) -> Void) {
-        if UserDefaults.shared.string(forKey: "userId")!.isEmpty {
+        guard let username = UserDefaults.shared.string(forKey: "userId"), !username.isEmpty else {
             return completion(nil)
         }
         
-        let url = "https://v2.velog.io/graphql"
+        let url = "https://v3.velog.io/graphql"
         
         
         // URLRequest 객체 생성 (url 전달)
@@ -250,18 +250,13 @@ struct MainView: View {
         
         // 헤더 정보 설정
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        // json 인코더 생성
-        let encoder = JSONEncoder()
-        
-        // json 출력 시 예쁘게 출력
-        encoder.outputFormatting = .prettyPrinted
         let parameters: [String: Any] = [
             // 여기에 필요한 파라미터를 추가하세요
             "operationName":"User",
             "variables": [
-                "username": UserDefaults.shared.string(forKey: "userId")!
+                "input": ["username": username]
             ],
-            "query":"query User($username: String) {\n  user(username: $username) {\n    id\n    username\n    profile\n {\n      id\n      display_name\n      short_bio\n      thumbnail\n        __typename\n }\n   __typename\n }\n }\n"
+            "query":"query User($input: GetUserInput!) {\n  user(input: $input) {\n    id\n    username\n    profile\n {\n      id\n      display_name\n      short_bio\n      thumbnail\n        __typename\n }\n   __typename\n }\n }\n"
         ]
         
         guard let httpBody = try? JSONSerialization.data(withJSONObject: parameters, options: []) else {
@@ -272,14 +267,14 @@ struct MainView: View {
         
         request.httpBody = httpBody
         
-        AF.request(request).responseDecodable(of: UserResponse.self) { response in
+        AF.request(request).validate().responseDecodable(of: UserResponse.self) { response in
             // responseDecodable은 결과를 PostListResponse 구조체로 디코딩한다.
             switch response.result {
             case .success(let userResponse):
                 // postListResponse의 data.posts를 completion handler를 통해 외부로 전달한다.
                 completion(userResponse.data.user)
             case .failure(let error):
-                print("Error fetching posts: \(error)")
+                print("Error fetching user: \(error)")
                 completion(nil) // 에러 발생 시 nil을 반환하여 외부에서 에러 처리 가능하도록 한다.
             }
         }
@@ -287,11 +282,11 @@ struct MainView: View {
     
     private func fetchPosts(cursor: String?, completion: @escaping ([Post]?) -> Void) {
         
-        if UserDefaults.shared.string(forKey: "userId") == "" {
+        guard let username = UserDefaults.shared.string(forKey: "userId"), !username.isEmpty else {
             return completion([])
         }
         
-        let url = "https://v2.velog.io/graphql"
+        let url = "https://v3.velog.io/graphql"
         
         
         // URLRequest 객체 생성 (url 전달)
@@ -300,20 +295,16 @@ struct MainView: View {
         
         // 헤더 정보 설정
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        // json 인코더 생성
-        let encoder = JSONEncoder()
-        
-        // json 출력 시 예쁘게 출력
-        encoder.outputFormatting = .prettyPrinted
+        var input: [String: Any] = ["username": username, "limit": pageSize]
+        if let cursor = cursor, !cursor.isEmpty {
+            input["cursor"] = cursor
+        }
+
         let parameters: [String: Any] = [
             // 여기에 필요한 파라미터를 추가하세요
             "operationName":"Posts",
-            "variables": [
-                "username": UserDefaults.shared.string(forKey: "userId")!,
-                "limit": pageSize,
-                "cursor": cursor ?? nil
-            ],
-            "query":"query Posts($cursor: ID, $username: String, $temp_only: Boolean, $tag: String, $limit: Int) {\n  posts(cursor: $cursor, username: $username, temp_only: $temp_only, tag: $tag, limit: $limit) {\n    id\n    title\n    short_description\n        user {\n      id\n      username\n      profile {\n        id\n        display_name\n      short_bio\n        thumbnail\n        __typename\n      }\n      __typename\n    }\n    url_slug\n    released_at\n    updated_at\n    comments_count\n    tags\n    is_private\n    likes\n    __typename\n  }\n}\n"
+            "variables": ["input": input],
+            "query":"query Posts($input: GetPostsInput!) {\n  posts(input: $input) {\n    id\n    title\n    short_description\n        user {\n      id\n      username\n      profile {\n        id\n        display_name\n      short_bio\n        thumbnail\n        __typename\n      }\n      __typename\n    }\n    url_slug\n    released_at\n    updated_at\n    comments_count\n    tags\n    is_private\n    likes\n    __typename\n  }\n}\n"
         ]
         
         guard let httpBody = try? JSONSerialization.data(withJSONObject: parameters, options: []) else {
@@ -324,7 +315,7 @@ struct MainView: View {
         
         request.httpBody = httpBody
         
-        AF.request(request).responseDecodable(of: PostListResponse.self) { response in
+        AF.request(request).validate().responseDecodable(of: PostListResponse.self) { response in
             // responseDecodable은 결과를 PostListResponse 구조체로 디코딩한다.
             switch response.result {
             case .success(let postListResponse):

@@ -44,7 +44,12 @@ struct Provider: IntentTimelineProvider {
     }
     
     private func getTexts(completion: @escaping ([PostItem]) -> ()) {
-        guard let url = URL(string: "https://v2.velog.io/graphql") else {
+        guard let username = UserDefaults.shared.string(forKey: "userId"), !username.isEmpty else {
+            completion([])
+            return
+        }
+
+        guard let url = URL(string: "https://v3.velog.io/graphql") else {
             print("Invalid URL")
             completion([])
             return
@@ -58,10 +63,16 @@ struct Provider: IntentTimelineProvider {
             // 여기에 필요한 파라미터를 추가하세요
             "operationName":"Posts",
             "variables": [
-                "username": UserDefaults.shared.string(forKey: "userId") ?? "",
-                "limit": 9
+                "input": ["username": username, "limit": 9]
             ],
-            "query":"query Posts($cursor: ID, $username: String, $temp_only: Boolean, $tag: String, $limit: Int) {\n  posts(cursor: $cursor, username: $username, temp_only: $temp_only, tag: $tag, limit: $limit) {\n    id\n    title\n    short_description\n    thumbnail\n    user {\n      id\n      username\n      profile {\n        id\n        thumbnail\n        __typename\n      }\n      __typename\n    }\n    url_slug\n    released_at\n    updated_at\n    comments_count\n    tags\n    is_private\n    likes\n    __typename\n  }\n}\n"
+            "query": """
+            query Posts($input: GetPostsInput!) {
+              posts(input: $input) {
+                title
+                released_at
+              }
+            }
+            """
             
         ]
         
@@ -81,6 +92,13 @@ struct Provider: IntentTimelineProvider {
                 return
             }
             
+            guard let httpResponse = response as? HTTPURLResponse,
+                  (200..<300).contains(httpResponse.statusCode) else {
+                print("Unexpected HTTP response")
+                completion([])
+                return
+            }
+
             guard let data = data else {
                 print("No data received")
                 completion([])
@@ -100,7 +118,7 @@ struct Provider: IntentTimelineProvider {
                 
             } catch {
                 print("Failed to decode JSON: \(error.localizedDescription)")
-                //                completion([PostItem(title: "dkdkdk", released_at: Date())])
+                completion([])
             }
         }.resume()
     }

@@ -11,7 +11,7 @@ struct UserResponse: Decodable {
     var data: DataWrapper
     
     struct DataWrapper: Decodable {
-        var user: User
+        var user: User?
     }
 }
 
